@@ -13,10 +13,11 @@ def generate_response(
     system_prompt: str,
     user_input: str,
     temperature: float = 0.2,
+    response_format: dict[str, Any] | None = None,
 ) -> str:
     """Generate a response from a locally running Ollama model."""
 
-    payload = {
+    payload: dict[str, Any] = {
         "model": model_name,
         "messages": [
             {"role": "system", "content": system_prompt},
@@ -27,6 +28,9 @@ def generate_response(
             "temperature": temperature,
         },
     }
+
+    if response_format is not None:
+        payload["format"] = response_format
 
     request = Request(
         f"{OLLAMA_BASE_URL}/api/chat",
@@ -59,12 +63,12 @@ def generate_response(
         ) from exc
 
 
-
 def chat_with_ollama(
     model_name: str,
     messages: list[dict[str, Any]],
     temperature: float = 0.2,
     tools: list[dict[str, Any]] | None = None,
+    response_format: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Send a chat request to Ollama and return the complete assistant message."""
 
@@ -72,13 +76,18 @@ def chat_with_ollama(
         "model": model_name,
         "messages": messages,
         "stream": False,
+        "think": False,
         "options": {
             "temperature": temperature,
+            "num_predict": 512,
         },
     }
 
     if tools:
         payload["tools"] = tools
+
+    if response_format is not None:
+        payload["format"] = response_format
 
     request = Request(
         f"{OLLAMA_BASE_URL}/api/chat",
@@ -88,7 +97,7 @@ def chat_with_ollama(
     )
 
     try:
-        with urlopen(request, timeout=120) as response:
+        with urlopen(request, timeout=300) as response:
             result = json.loads(response.read().decode("utf-8"))
 
         message = result.get("message")

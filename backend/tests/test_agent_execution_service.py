@@ -45,6 +45,34 @@ class TestAgentExecutionService(unittest.TestCase):
         ):
             execute_agent("agent-123", "Hello", self.db)
 
+    def test_structured_output_rejects_invalid_evidence_mode(self):
+        from pydantic import ValidationError
+        from backend.models.agent_output import AgentStructuredOutput
+
+        invalid_output = {
+            "status": "completed",
+            "summary": "Investigation completed.",
+            "risk_assessment": {
+                "level": "low",
+                "score": 10,
+                "reason": "Low risk detected.",
+            },
+            "evidence": [
+                {
+                    "tool_id": "ip_reputation",
+                    "mode": "real",
+                    "result": {
+                        "ip_address": "8.8.8.8",
+                        "risk_level": "low",
+                        "score": 10,
+                    },
+                }
+            ],
+        }
+
+        with self.assertRaises(ValidationError):
+            AgentStructuredOutput.model_validate(invalid_output)
+
     @patch("backend.services.agent_execution_service.generate_response")
     def test_successful_agent_execution(self, mock_generate):
         agent = MagicMock()
@@ -73,6 +101,191 @@ class TestAgentExecutionService(unittest.TestCase):
             temperature=0.2,
         )
 
+
+    @patch("backend.services.agent_execution_service.generate_response")
+    def test_json_output_without_tools(self, mock_generate):
+        agent = MagicMock()
+        agent.id = "agent-json-123"
+        agent.name = "JSON Test Agent"
+        agent.provider = "ollama"
+        agent.model_name = "qwen3:4b"
+        agent.system_prompt = "You are a helpful assistant."
+        agent.temperature = 0.2
+        agent.tool_bindings = []
+        agent.output_format = "json"
+
+        self.db.query.return_value.filter.return_value.first.return_value = agent
+
+        mock_generate.return_value = (
+            '{"status":"completed",'
+            '"summary":"The task was completed successfully.",'
+            '"risk_assessment":{'
+            '"level":"low",'
+            '"score":10,'
+            '"reason":"No significant risk was identified."'
+            '}}'
+        )
+
+        result = execute_agent(
+            "agent-json-123",
+            "Explain a harmless programming concept.",
+            self.db,
+        )
+
+        self.assertEqual(result["agent_id"], "agent-json-123")
+        self.assertEqual(result["output"], __import__("json").dumps(
+            result["structured_output"]
+        ))
+
+        self.assertEqual(
+            result["structured_output"]["status"],
+            "completed",
+        )
+        self.assertEqual(
+            result["structured_output"]["risk_assessment"]["level"],
+            "low",
+        )
+        self.assertEqual(
+            result["structured_output"]["risk_assessment"]["score"],
+            10,
+        )
+        self.assertEqual(result["structured_output"]["evidence"], [])
+
+        mock_generate.assert_called_once()
+        self.assertIn(
+            "response_format",
+            mock_generate.call_args.kwargs,
+        )
+
+
+    @patch("backend.services.agent_execution_service.generate_response")
+    def test_invalid_json_output_is_rejected(self, mock_generate):
+        agent = MagicMock()
+        agent.provider = "ollama"
+        agent.model_name = "qwen3:4b"
+        agent.system_prompt = "You are a helpful assistant."
+        agent.temperature = 0.2
+        agent.tool_bindings = []
+        agent.output_format = "json"
+
+        self.db.query.return_value.filter.return_value.first.return_value = agent
+
+        mock_generate.return_value = '{"status":"completed","summary":'
+
+        with self.assertRaisesRegex(
+            AgentExecutionError,
+            "Structured output generation or validation failed",
+        ):
+            execute_agent(
+                "agent-json-123",
+                "Test invalid JSON",
+                self.db,
+            )
+
+    @patch("backend.services.agent_execution_service.chat_with_ollama")
+    @patch("backend.services.agent_execution_service.generate_structured_output_from_messages")
+    @patch("backend.services.agent_execution_service.execute_tool")
+    def test_json_output_includes_backend_generated_tool_evidence(
+        self,
+        mock_execute_tool,
+        mock_generate_structured,
+        mock_chat,
+    ):
+        agent = MagicMock()
+        agent.id = "agent-json-tools"
+        agent.name = "JSON Security Agent"
+        agent.provider = "ollama"
+        agent.model_name = "qwen3:4b"
+        agent.system_prompt = "You are a security assistant."
+        agent.temperature = 0.2
+        agent.tool_bindings = ["ip_reputation"]
+        agent.output_format = "json"
+
+        self.db.query.return_value.filter.return_value.first.return_value = agent
+
+        mock_chat.side_effect = [
+            {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [
+                    {
+                        "id": "call-789",
+                        "function": {
+                            "name": "ip_reputation",
+                            "arguments": {"ip_address": "8.8.8.8"},
+                        },
+                    }
+                ],
+            },
+            {
+                "role": "assistant",
+                "content": "The IP has a low simulated risk score.",
+            },
+        ]
+
+        tool_result = {
+            "ip_address": "8.8.8.8",
+            "risk_level": "low",
+            "score": 10,
+        }
+        mock_execute_tool.return_value = tool_result
+
+        mock_generate_structured.return_value = {
+            "status": "completed",
+            "summary": "IP reputation check completed.",
+            "risk_assessment": {
+                "level": "low",
+                "score": 10,
+                "reason": "The simulated tool returned a low risk score.",
+            },
+            "evidence": [
+                {
+                    "tool_id": "ip_reputation",
+                    "mode": "simulated",
+                    "result": tool_result,
+                }
+            ],
+        }
+
+        result = execute_agent(
+            "agent-json-tools",
+            "Investigate 8.8.8.8",
+            self.db,
+        )
+
+        self.assertEqual(
+            result["structured_output"]["evidence"][0]["tool_id"],
+            "ip_reputation",
+        )
+        self.assertEqual(
+            result["structured_output"]["evidence"][0]["mode"],
+            "simulated",
+        )
+        self.assertEqual(
+            result["structured_output"]["evidence"][0]["result"],
+            tool_result,
+        )
+
+        mock_execute_tool.assert_called_once_with(
+            tool_id="ip_reputation",
+            arguments={"ip_address": "8.8.8.8"},
+            allowed_tool_ids=["ip_reputation"],
+        )
+
+        mock_generate_structured.assert_called_once()
+
+        passed_evidence = mock_generate_structured.call_args.kwargs["evidence"]
+        self.assertEqual(
+            passed_evidence,
+            [
+                {
+                    "tool_id": "ip_reputation",
+                    "mode": "simulated",
+                    "result": tool_result,
+                }
+            ],
+        )
+    
     @patch("backend.services.agent_execution_service.generate_response")
     def test_model_failure_is_wrapped(self, mock_generate):
         agent = MagicMock()

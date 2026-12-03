@@ -18,7 +18,10 @@ class TestToolExecutionService(unittest.TestCase):
         self.assertEqual(result["ip_address"], "8.8.8.8")
         self.assertEqual(result["risk_level"], "low")
         self.assertEqual(result["score"], 10)
-        self.assertEqual(result["mode"], "simulated")
+        self.assertEqual(
+            set(result.keys()),
+            {"ip_address", "risk_level", "score"},
+        )
 
     def test_invalid_ip_is_rejected(self):
         with self.assertRaisesRegex(
@@ -67,7 +70,7 @@ class TestToolExecutionService(unittest.TestCase):
     def test_extra_argument_is_rejected(self):
         with self.assertRaisesRegex(
             ToolExecutionError,
-            "only the 'ip_address'",
+            "Additional properties are not allowed",
         ):
             execute_tool(
                 "ip_reputation",
