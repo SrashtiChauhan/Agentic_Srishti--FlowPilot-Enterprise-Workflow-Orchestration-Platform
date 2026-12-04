@@ -14,7 +14,13 @@ import {
 } from "@xyflow/react";
 
 import WorkflowCanvas from "@/components/workflow/WorkflowCanvas";
-import { createWorkflow, getWorkflow, updateWorkflow } from "@/lib/api";
+import {
+  createWorkflow,
+  getWorkflow,
+  updateWorkflow,
+  runWorkflow,
+  type WorkflowRunResponse,
+} from "@/lib/api";
 import NodeInspector from "@/components/workflow/NodeInspector";
 import { useWorkflowStore } from "@/store/workflowStore";
 import type { WorkflowNodeType } from "@/types/workflow";
@@ -33,6 +39,11 @@ export default function NewWorkflowPage() {
   const [isSaved, setIsSaved] = useState(false);
   const [workflowName, setWorkflowName] = useState("Untitled Workflow");
   const [savedWorkflowId, setSavedWorkflowId] = useState<string | null>(null);
+  const [initialInput, setInitialInput] = useState("");
+  const [isRunning, setIsRunning] = useState(false);
+  const [executionResult, setExecutionResult] =
+    useState<WorkflowRunResponse | null>(null);
+  const [executionError, setExecutionError] = useState<string | null>(null);
   const [reactFlowInstance, setReactFlowInstance] =
     useState<ReactFlowInstance | null>(null);
 
@@ -92,6 +103,7 @@ export default function NewWorkflowPage() {
           );
 
           setWorkflowName(response.name);
+          setSavedWorkflowId(response.id);
           setNodes(loadedNodes);
           setEdges(loadedEdges);
 
@@ -143,35 +155,17 @@ export default function NewWorkflowPage() {
         return;
       }
 
-      // No workflow ID: preserve the existing local-draft behavior.
-      const savedWorkflow = localStorage.getItem("flowpilot-workflow-draft");
+      // No workflow ID: initialize a fresh workflow.
+      setWorkflowName("Untitled Workflow");
+      setSavedWorkflowId(null);
 
-      if (!savedWorkflow) {
-        return;
-      }
+      setNodes([]);
+      setEdges([]);
 
-      try {
-        const workflowGraph = JSON.parse(savedWorkflow);
+      useWorkflowStore.getState().setNodes([]);
+      useWorkflowStore.getState().setEdges([]);
 
-        if (typeof workflowGraph.name === "string") {
-          setWorkflowName(workflowGraph.name);
-        }
-
-        if (
-          Array.isArray(workflowGraph.nodes) &&
-          Array.isArray(workflowGraph.edges)
-        ) {
-          setNodes(workflowGraph.nodes);
-          setEdges(workflowGraph.edges);
-
-          useWorkflowStore.getState().setNodes(workflowGraph.nodes);
-          useWorkflowStore.getState().setEdges(workflowGraph.edges);
-
-          console.log("Workflow loaded locally:", workflowGraph);
-        }
-      } catch (error) {
-        console.error("Failed to load saved workflow:", error);
-      }
+      setSelectedNode(null);
     }
 
     void loadWorkflow();
@@ -288,14 +282,7 @@ export default function NewWorkflowPage() {
         nodes,
         edges,
       };
-      const savedDraft = localStorage.getItem("flowpilot-workflow-draft");
-
-      const draftWorkflowId = savedDraft
-        ? JSON.parse(savedDraft).workflowId
-        : null;
-
-      let workflowIdToSave = savedWorkflowId ?? draftWorkflowId ?? null;
-
+      let workflowIdToSave = savedWorkflowId;
       if (workflowIdToSave) {
         const updatedWorkflow = await updateWorkflow(
           workflowIdToSave,
@@ -335,6 +322,35 @@ export default function NewWorkflowPage() {
       setTimeout(() => setIsSaved(false), 2000);
     } catch (error) {
       console.error("Failed to save workflow:", error);
+    }
+  };
+
+  const handleRunWorkflow = async () => {
+    if (!savedWorkflowId) {
+      setExecutionError("Please save the workflow before running it.");
+      return;
+    }
+
+    if (!initialInput.trim()) {
+      setExecutionError("Please enter an input before running the workflow.");
+      return;
+    }
+
+    setIsRunning(true);
+    setExecutionError(null);
+    setExecutionResult(null);
+
+    try {
+      const result = await runWorkflow(savedWorkflowId, initialInput.trim());
+
+      setExecutionResult(result);
+      console.log("Workflow execution completed:", result);
+    } catch (error) {
+      setExecutionError(
+        error instanceof Error ? error.message : "Workflow execution failed.",
+      );
+    } finally {
+      setIsRunning(false);
     }
   };
 
@@ -405,6 +421,55 @@ export default function NewWorkflowPage() {
           {isSaved ? "Saved ✓" : "Save Workflow"}
         </button>
       </header>
+
+            {/* Workflow Execution Panel */}
+      <section className="shrink-0 border-b border-slate-800 bg-slate-900/70 px-6 py-4">
+        <div className="flex flex-wrap items-end gap-4">
+          <div className="min-w-64 flex-1">
+            <label
+              htmlFor="workflow-input"
+              className="mb-2 block text-sm font-semibold text-slate-300"
+            >
+              Workflow Input
+            </label>
+
+            <textarea
+              id="workflow-input"
+              value={initialInput}
+              onChange={(event) => setInitialInput(event.target.value)}
+              placeholder="Enter the input that should start your workflow..."
+              rows={2}
+              className="w-full resize-y rounded-lg border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white outline-none placeholder:text-slate-500 focus:border-cyan-400"
+            />
+          </div>
+
+          <button
+            onClick={handleRunWorkflow}
+            disabled={!savedWorkflowId || isRunning}
+            className="rounded-lg bg-emerald-500 px-6 py-3 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {isRunning ? "Running..." : "▶ Run Workflow"}
+          </button>
+        </div>
+
+        {executionError && (
+          <p className="mt-3 text-sm text-rose-400">
+            {executionError}
+          </p>
+        )}
+
+        {executionResult && (
+         <div className="mt-4 max-h-48 overflow-y-auto rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-4">
+            <p className="text-sm font-semibold text-emerald-400">
+              Workflow completed successfully
+            </p>
+
+            <p className="mt-2 whitespace-pre-wrap text-sm text-slate-200">
+              {executionResult.final_output}
+            </p>
+          </div>
+        )}
+      </section>
 
       {/* Main Workflow Workspace */}
       <div className="flex min-h-0 flex-1">

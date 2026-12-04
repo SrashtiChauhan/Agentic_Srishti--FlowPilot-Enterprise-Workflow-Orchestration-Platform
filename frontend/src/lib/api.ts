@@ -249,3 +249,48 @@ export async function runAgent(
 
   return response.json() as Promise<AgentRunResponse>;
 }
+
+export interface WorkflowRunResponse {
+  status: "completed";
+  outputs: Record<
+    string,
+    {
+      status: "completed";
+      output: string;
+      agent_id?: string;
+      model_name?: string;
+    }
+  >;
+  final_output: string;
+}
+
+export async function runWorkflow(
+  workflowId: string,
+  initialInput: string,
+): Promise<WorkflowRunResponse> {
+  const response = await fetch(
+    `${API_BASE_URL}/workflows/${encodeURIComponent(workflowId)}/run`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        initial_input: initialInput,
+      }),
+    },
+  );
+
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => null);
+
+    const message =
+      typeof errorData?.detail === "string"
+        ? errorData.detail
+        : "Failed to execute workflow";
+
+    throw new Error(message);
+  }
+
+  return response.json() as Promise<WorkflowRunResponse>;
+}

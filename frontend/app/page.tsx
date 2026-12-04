@@ -35,25 +35,30 @@ export default function Home() {
             </p>
           </div>
 
-          <button className="rounded-lg bg-cyan-400 px-5 py-3 font-semibold text-slate-950 transition hover:bg-cyan-300">
-            + Create Workflow
-          </button>
+          <Link
+  href="/workflows/new"
+  className="rounded-lg bg-cyan-400 px-5 py-3 font-semibold text-slate-950 transition hover:bg-cyan-300"
+>
+  + Create Workflow
+</Link>
         </header>
 
         <section className="grid gap-4 md:grid-cols-3">
           <div className="rounded-xl border border-slate-800 bg-slate-900 p-5">
             <p className="text-sm text-slate-400">Total Workflows</p>
-            <p className="mt-3 text-3xl font-bold">12</p>
+            <p className="mt-3 text-3xl font-bold">{workflows.length}</p>
           </div>
 
           <div className="rounded-xl border border-slate-800 bg-slate-900 p-5">
             <p className="text-sm text-slate-400">Active Executions</p>
             <p className="mt-3 text-3xl font-bold text-cyan-400">4</p>
+            {/* <p className="mt-3 text-2xl font-semibold text-slate-400">Not available</p> */}
           </div>
 
           <div className="rounded-xl border border-slate-800 bg-slate-900 p-5">
             <p className="text-sm text-slate-400">Success Rate</p>
             <p className="mt-3 text-3xl font-bold text-emerald-400">98.4%</p>
+            {/* <p className="mt-3 text-2xl font-semibold text-slate-400">Not available</p> */}
           </div>
         </section>
 
