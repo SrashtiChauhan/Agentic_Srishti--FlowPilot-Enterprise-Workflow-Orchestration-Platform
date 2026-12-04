@@ -40,9 +40,10 @@ async def get_workflow(
     workflow = result.scalar_one_or_none()
 
     if workflow is None:
-        return {
-            "message": "Workflow not found",
-        }
+        raise HTTPException(
+            status_code=404,
+            detail="Workflow not found.",
+        )
 
     return workflow
 
@@ -79,9 +80,10 @@ async def update_workflow(
     existing_workflow = result.scalar_one_or_none()
 
     if existing_workflow is None:
-        return {
-            "message": "Workflow not found",
-        }
+        raise HTTPException(
+            status_code=404,
+            detail="Workflow not found.",
+        )
 
     existing_workflow.name = workflow.name
     existing_workflow.description = workflow.description
@@ -111,9 +113,10 @@ async def delete_workflow(
     existing_workflow = result.scalar_one_or_none()
 
     if existing_workflow is None:
-        return {
-            "message": "Workflow not found",
-        }
+        raise HTTPException(
+            status_code=404,
+            detail="Workflow not found.",
+        )
 
     db.delete(existing_workflow)
     db.commit()

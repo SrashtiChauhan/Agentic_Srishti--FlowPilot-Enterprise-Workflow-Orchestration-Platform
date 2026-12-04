@@ -148,6 +148,28 @@ class WorkflowAPITests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["name"], "Test Workflow")
 
+
+    def test_get_missing_workflow_returns_404(self):
+        response = self.client.get("/workflows/missing-workflow")
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json()["detail"], "Workflow not found.")
+
+    def test_update_missing_workflow_returns_404(self):
+        response = self.client.put(
+            "/workflows/missing-workflow",
+            json=self.valid_workflow_payload("Updated Workflow"),
+        )
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json()["detail"], "Workflow not found.")
+
+    def test_delete_missing_workflow_returns_404(self):
+        response = self.client.delete("/workflows/missing-workflow")
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json()["detail"], "Workflow not found.")
+
     def test_update_workflow_does_not_create_duplicate(self):
         response = self.client.put(
             "/workflows/workflow-123",
