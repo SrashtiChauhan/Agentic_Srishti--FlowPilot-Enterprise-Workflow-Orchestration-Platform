@@ -4,6 +4,7 @@ from unittest.mock import MagicMock, patch
 
 from backend.services.agent_execution_service import (
     AgentExecutionError,
+    _execute_agent_with_tools,
     execute_agent,
     execute_agent_with_tools,
 )
@@ -369,6 +370,57 @@ class TestAgentExecutionService(unittest.TestCase):
 
         self.assertEqual(second_call_messages[-1]["role"], "tool")
         self.assertEqual(second_call_messages[-1]["tool_name"], "ip_reputation")
+
+
+
+    @patch("backend.services.agent_execution_service.chat_with_ollama")
+    def test_ip_reputation_request_executes_fallback_when_model_skips_tool(
+        self, mock_chat
+    ):
+        agent = MagicMock()
+        agent.tool_bindings = ["ip_reputation"]
+        agent.model_name = "qwen3:4b"
+        agent.system_prompt = "You are a security assistant."
+        agent.temperature = 0.2
+
+        mock_chat.side_effect = [
+            {
+                "role": "assistant",
+                "content": "I will assess this IP.",
+                "tool_calls": [],
+            },
+            {
+                "role": "assistant",
+                "content": "The IP reputation check completed.",
+                "tool_calls": [],
+            },
+        ]
+
+        output, evidence, messages = _execute_agent_with_tools(
+            agent,
+            "Check the reputation of IP address 8.8.8.8.",
+        )
+
+        self.assertEqual(
+            output,
+            "The IP reputation check completed.",
+        )
+        self.assertEqual(len(evidence), 1)
+        self.assertEqual(evidence[0]["tool_id"], "ip_reputation")
+        self.assertEqual(
+            evidence[0]["result"]["ip_address"],
+            "8.8.8.8",
+        )
+        self.assertEqual(messages[-1]["role"], "assistant")
+
+        tool_messages = [
+            message
+            for message in messages
+            if message.get("role") == "tool"
+        ]
+        self.assertEqual(len(tool_messages), 1)
+        self.assertEqual(tool_messages[0]["tool_name"], "ip_reputation")
+        self.assertEqual(mock_chat.call_count, 2)
 
 
     

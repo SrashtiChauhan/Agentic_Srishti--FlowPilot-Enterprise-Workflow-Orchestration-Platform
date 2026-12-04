@@ -1,5 +1,6 @@
-
+import ipaddress
 import json
+import re
 from typing import Any
 
 from pydantic import ValidationError
@@ -32,6 +33,41 @@ MAX_TOOL_ROUNDS = 3
 # Only tools with implemented execution logic belong here.
 EXECUTABLE_TOOL_IDS = {"ip_reputation"}
 
+
+def _get_required_ip_reputation_address(
+    user_input: str,
+) -> str | None:
+    """Extract an IP address when the user explicitly requests a reputation check."""
+
+    reputation_intent = re.search(
+        r"\b(check|investigate|analyze|assess|lookup|look up)\b"
+        r".{0,80}\b(reputation|rep|threat|malicious)\b"
+        r"|\b(reputation|rep|threat)\b.{0,80}\b(ip|address)\b",
+        user_input,
+        flags=re.IGNORECASE,
+    )
+
+    if not reputation_intent:
+        return None
+
+    candidates = re.findall(
+        r"(?<![A-Za-z0-9])"
+        r"(?:[0-9]{1,3}\.){3}[0-9]{1,3}"
+        r"|(?<![A-Fa-f0-9:])"
+        r"[A-Fa-f0-9:]{2,}(?:%[A-Za-z0-9_.-]+)?"
+        r"(?![A-Fa-f0-9:])",
+        user_input,
+    )
+
+    for candidate in candidates:
+        try:
+            return str(ipaddress.ip_address(candidate))
+        except ValueError:
+            continue
+
+    raise AgentExecutionError(
+        "An IP reputation request requires a valid IP address."
+    )
 
 def generate_structured_output(
     agent: AgentDB,
@@ -179,6 +215,56 @@ def _execute_agent_with_tools(
                     "The model returned an empty response."
                 )
 
+            required_ip = _get_required_ip_reputation_address(user_input)
+
+            if required_ip:
+                verified_evidence = any(
+                    item.get("tool_id") == "ip_reputation"
+                    and item.get("result", {}).get("ip_address") == required_ip
+                    for item in evidence
+                )
+
+                if not verified_evidence:
+                    if round_number >= MAX_TOOL_ROUNDS:
+                        raise AgentExecutionError(
+                            "Agent exceeded the maximum number of tool-call rounds."
+                        )
+
+                    try:
+                        result = execute_tool(
+                            tool_id="ip_reputation",
+                            arguments={"ip_address": required_ip},
+                            allowed_tool_ids=allowed_tool_ids,
+                        )
+                    except ToolExecutionError as exc:
+                        raise AgentExecutionError(str(exc)) from exc
+
+                    tool_definition = get_tool("ip_reputation")
+
+                    if tool_definition is None:
+                        raise AgentExecutionError(
+                            "Tool 'ip_reputation' is no longer registered."
+                        )
+
+                    evidence.append(
+                        {
+                            "tool_id": "ip_reputation",
+                            "mode": tool_definition["mode"],
+                            "result": result,
+                        }
+                    )
+                    messages.append(assistant_message)
+
+                    messages.append(
+                        {
+                            "role": "tool",
+                            "tool_name": "ip_reputation",
+                            "content": json.dumps(result),
+                        }
+                    )
+
+                    continue
+
             messages.append(assistant_message)
 
             return output.strip(), evidence, messages
@@ -283,6 +369,14 @@ def execute_agent(
 
     output_format = getattr(agent, "output_format", "text")
     structured_output = None
+
+    required_ip = _get_required_ip_reputation_address(user_input)
+
+    if required_ip and "ip_reputation" not in (agent.tool_bindings or []):
+        raise AgentExecutionError(
+            "This request requires the 'ip_reputation' tool, "
+            "but the agent is not authorized to use it."
+        )
 
     try:
         if output_format == "json":
