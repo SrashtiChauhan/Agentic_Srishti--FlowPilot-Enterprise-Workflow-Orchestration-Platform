@@ -19,7 +19,10 @@ import {
   getWorkflow,
   updateWorkflow,
   runWorkflow,
+  getWorkflowExecutions,
+  getWorkflowExecution,
   type WorkflowRunResponse,
+  type WorkflowExecution,
 } from "@/lib/api";
 import NodeInspector from "@/components/workflow/NodeInspector";
 import { useWorkflowStore } from "@/store/workflowStore";
@@ -46,6 +49,32 @@ export default function NewWorkflowPage() {
   const [executionError, setExecutionError] = useState<string | null>(null);
   const [reactFlowInstance, setReactFlowInstance] =
     useState<ReactFlowInstance | null>(null);
+
+  const [executionHistory, setExecutionHistory] = useState<WorkflowExecution[]>(
+    [],
+  );
+  const [selectedExecution, setSelectedExecution] =
+    useState<WorkflowExecution | null>(null);
+  const [isHistoryLoading, setIsHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+
+  const loadExecutionHistory = useCallback(async (workflowId: string) => {
+    setIsHistoryLoading(true);
+    setHistoryError(null);
+
+    try {
+      const response = await getWorkflowExecutions(workflowId);
+      setExecutionHistory(response.executions);
+    } catch (error) {
+      setHistoryError(
+        error instanceof Error
+          ? error.message
+          : "Failed to load execution history.",
+      );
+    } finally {
+      setIsHistoryLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     async function loadWorkflow() {
@@ -146,6 +175,8 @@ export default function NewWorkflowPage() {
               workflowId: response.id,
             }),
           );
+          await loadExecutionHistory(response.id);
+          setSelectedExecution(null);
 
           console.log("Workflow loaded from database:", response);
         } catch (error) {
@@ -158,6 +189,9 @@ export default function NewWorkflowPage() {
       // No workflow ID: initialize a fresh workflow.
       setWorkflowName("Untitled Workflow");
       setSavedWorkflowId(null);
+      setExecutionHistory([]);
+      setSelectedExecution(null);
+      setHistoryError(null);
 
       setNodes([]);
       setEdges([]);
@@ -169,7 +203,7 @@ export default function NewWorkflowPage() {
     }
 
     void loadWorkflow();
-  }, [setNodes, setEdges]);
+  }, [setNodes, setEdges, loadExecutionHistory]);
 
   const onNodeClick: NodeMouseHandler = useCallback((_event, node) => {
     setSelectedNode(node);
@@ -336,12 +370,15 @@ export default function NewWorkflowPage() {
       return;
     }
 
+    const workflowId = savedWorkflowId;
+
     setIsRunning(true);
     setExecutionError(null);
     setExecutionResult(null);
+    setSelectedExecution(null);
 
     try {
-      const result = await runWorkflow(savedWorkflowId, initialInput.trim());
+      const result = await runWorkflow(workflowId, initialInput.trim());
 
       setExecutionResult(result);
       console.log("Workflow execution completed:", result);
@@ -350,7 +387,29 @@ export default function NewWorkflowPage() {
         error instanceof Error ? error.message : "Workflow execution failed.",
       );
     } finally {
+      await loadExecutionHistory(workflowId);
       setIsRunning(false);
+    }
+  };
+
+  const handleSelectExecution = async (executionId: string) => {
+    if (!savedWorkflowId) {
+      return;
+    }
+
+    try {
+      const execution = await getWorkflowExecution(
+        savedWorkflowId,
+        executionId,
+      );
+
+      setSelectedExecution(execution);
+    } catch (error) {
+      setHistoryError(
+        error instanceof Error
+          ? error.message
+          : "Failed to load execution details.",
+      );
     }
   };
 
@@ -391,7 +450,7 @@ export default function NewWorkflowPage() {
   };
 
   return (
-    <main className="flex h-screen flex-col overflow-hidden bg-slate-950 text-white">
+   <main className="min-h-screen w-full overflow-x-hidden bg-slate-950 text-white">
       {/* Header */}
       <header className="flex min-h-20 shrink-0 items-center justify-between border-b border-slate-800 bg-slate-950 px-6 py-3">
         <div>
@@ -422,7 +481,7 @@ export default function NewWorkflowPage() {
         </button>
       </header>
 
-            {/* Workflow Execution Panel */}
+      {/* Workflow Execution Panel */}
       <section className="shrink-0 border-b border-slate-800 bg-slate-900/70 px-6 py-4">
         <div className="flex flex-wrap items-end gap-4">
           <div className="min-w-64 flex-1">
@@ -453,13 +512,11 @@ export default function NewWorkflowPage() {
         </div>
 
         {executionError && (
-          <p className="mt-3 text-sm text-rose-400">
-            {executionError}
-          </p>
+          <p className="mt-3 text-sm text-rose-400">{executionError}</p>
         )}
 
         {executionResult && (
-         <div className="mt-4 max-h-48 overflow-y-auto rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-4">
+          <div className="mt-4 max-h-48 overflow-y-auto rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-4">
             <p className="text-sm font-semibold text-emerald-400">
               Workflow completed successfully
             </p>
@@ -471,8 +528,142 @@ export default function NewWorkflowPage() {
         )}
       </section>
 
+      {/* Execution History */}
+      <section className="shrink-0 border-b border-slate-800 bg-slate-950 px-6 py-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-bold text-white">
+            Execution History ({executionHistory.length})
+          </h2>
+
+          {isHistoryLoading && (
+            <span className="text-xs text-cyan-400">Loading history...</span>
+          )}
+        </div>
+
+        {historyError && (
+          <p className="mt-2 text-xs text-rose-400">{historyError}</p>
+        )}
+
+        {!isHistoryLoading && executionHistory.length === 0 && (
+          <p className="mt-2 text-xs text-slate-500">
+            No executions recorded yet. Run this workflow to see its history.
+          </p>
+        )}
+
+        {executionHistory.length > 0 && (
+          <div className="mt-3 max-h-36 space-y-2 overflow-y-auto">
+            {executionHistory.map((execution) => (
+              <button
+                key={execution.id}
+                onClick={() => handleSelectExecution(execution.id)}
+                className={`w-full rounded-lg border px-3 py-2 text-left transition ${
+                  selectedExecution?.id === execution.id
+                    ? "border-cyan-400 bg-cyan-400/10"
+                    : "border-slate-800 bg-slate-900 hover:border-slate-600"
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-slate-200">
+                    {execution.id}
+                  </span>
+
+                  <span
+                    className={`text-xs font-semibold uppercase ${
+                      execution.status === "completed"
+                        ? "text-emerald-400"
+                        : execution.status === "failed"
+                          ? "text-rose-400"
+                          : "text-amber-400"
+                    }`}
+                  >
+                    {execution.status}
+                  </span>
+                </div>
+
+                <p className="mt-1 text-xs text-slate-500">
+                  {new Date(execution.started_at).toLocaleString()}
+                </p>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {selectedExecution && (
+          <div className="mt-3 max-h-64 overflow-y-auto rounded-lg border border-slate-700 bg-slate-900 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-white">
+                Execution Details
+              </h3>
+              <span className="text-xs text-slate-400">
+                {selectedExecution.status.toUpperCase()}
+              </span>
+            </div>
+
+            <p className="mt-2 text-xs text-slate-400">
+              Input: {selectedExecution.initial_input}
+            </p>
+
+            {selectedExecution.final_output && (
+              <div className="mt-3">
+                <p className="text-xs font-semibold text-emerald-400">
+                  Final Output
+                </p>
+                <p className="mt-1 whitespace-pre-wrap text-sm text-slate-200">
+                  {selectedExecution.final_output}
+                </p>
+              </div>
+            )}
+
+            {selectedExecution.error && (
+              <div className="mt-3">
+                <p className="text-xs font-semibold text-rose-400">
+                  Execution Error
+                </p>
+                <p className="mt-1 whitespace-pre-wrap text-sm text-rose-300">
+                  {selectedExecution.error}
+                </p>
+              </div>
+            )}
+
+            <div className="mt-4">
+              <p className="text-xs font-semibold text-slate-300">
+                Node States
+              </p>
+
+              {Object.entries(selectedExecution.node_states).map(
+                ([nodeId, state]) => (
+                  <div
+                    key={nodeId}
+                    className="mt-2 rounded-md border border-slate-800 p-3"
+                  >
+                    <div className="flex justify-between gap-2">
+                      <span className="text-xs text-slate-300">{nodeId}</span>
+                      <span className="text-xs text-cyan-400">
+                        {state.status}
+                      </span>
+                    </div>
+
+                    {state.output && (
+                      <p className="mt-2 whitespace-pre-wrap text-xs text-slate-400">
+                        {state.output}
+                      </p>
+                    )}
+
+                    {state.error && (
+                      <p className="mt-2 whitespace-pre-wrap text-xs text-rose-400">
+                        {state.error}
+                      </p>
+                    )}
+                  </div>
+                ),
+              )}
+            </div>
+          </div>
+        )}
+      </section>
+
       {/* Main Workflow Workspace */}
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-[600px] w-full flex-1 items-stretch">
         {/* Node Sidebar */}
         <aside className="w-64 shrink-0 border-r border-slate-800 bg-slate-900/80 p-5 backdrop-blur-md">
           <div>
@@ -529,7 +720,7 @@ export default function NewWorkflowPage() {
         </aside>
 
         {/* Full Canvas */}
-        <section className="relative min-h-0 min-w-0 flex-1 h-full">
+       <section className="relative min-h-[600px] min-w-0 flex-1">
           <WorkflowCanvas
             nodes={nodes}
             edges={edges}

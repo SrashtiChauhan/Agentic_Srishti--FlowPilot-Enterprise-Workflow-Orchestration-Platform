@@ -263,6 +263,61 @@ export interface WorkflowRunResponse {
   >;
   final_output: string;
 }
+export interface WorkflowExecution {
+  id: string;
+  workflow_id: string;
+  status: "running" | "completed" | "failed";
+  initial_input: string;
+  final_output: string | null;
+  node_states: Record<
+    string,
+    {
+      status: "running" | "completed" | "failed";
+      output?: string;
+      error?: string;
+      agent_id?: string;
+      model_name?: string;
+    }
+  >;
+  error: string | null;
+  started_at: string;
+  completed_at: string | null;
+}
+
+export interface WorkflowExecutionsResponse {
+  workflow_id: string;
+  total: number;
+  executions: WorkflowExecution[];
+}
+
+export async function getWorkflowExecutions(
+  workflowId: string,
+): Promise<WorkflowExecutionsResponse> {
+  const response = await fetch(
+    `${API_BASE_URL}/workflows/${encodeURIComponent(workflowId)}/executions`,
+  );
+
+  if (!response.ok) {
+    throw new Error("Failed to fetch workflow execution history");
+  }
+
+  return response.json() as Promise<WorkflowExecutionsResponse>;
+}
+
+export async function getWorkflowExecution(
+  workflowId: string,
+  executionId: string,
+): Promise<WorkflowExecution> {
+  const response = await fetch(
+    `${API_BASE_URL}/workflows/${encodeURIComponent(workflowId)}/executions/${encodeURIComponent(executionId)}`,
+  );
+
+  if (!response.ok) {
+    throw new Error("Failed to fetch workflow execution details");
+  }
+
+  return response.json() as Promise<WorkflowExecution>;
+}
 
 export async function runWorkflow(
   workflowId: string,

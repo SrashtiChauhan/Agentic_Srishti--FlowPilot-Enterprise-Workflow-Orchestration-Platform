@@ -1,4 +1,7 @@
+
 "use client";
+
+import { useRef, useState } from "react";
 
 import {
   Background,
@@ -40,29 +43,78 @@ export default function WorkflowCanvas({
   onNodeClick,
   onInit,
 }: WorkflowCanvasProps) {
-  return (
+  const [canvasHeight, setCanvasHeight] = useState(600);
 
-<div className="relative h-full min-h-[400px] w-full overflow-hidden rounded-xl border border-slate-700">
-      <ReactFlow
-        nodes={nodes}
-        edges={edges}
-        onNodesChange={onNodesChange}
-        onEdgesChange={onEdgesChange}
-        onConnect={onConnect}
-        onNodeClick={onNodeClick}
-        onInit={onInit}
-        nodeTypes={nodeTypes}
-        fitView
-        colorMode="dark"
-      >
-        <Background gap={20} size={1} />
-        <Controls position="bottom-left" />
-        <MiniMap
-          className="!bg-slate-900 !border !border-slate-700"
-          nodeColor="#475569"
-          maskColor="rgba(2, 6, 23, 0.7)"
-        />
-      </ReactFlow>
+  const resizeStartY = useRef(0);
+  const resizeStartHeight = useRef(600);
+
+  const handlePointerDown = (
+    event: React.PointerEvent<HTMLDivElement>
+  ) => {
+    resizeStartY.current = event.clientY;
+    resizeStartHeight.current = canvasHeight;
+
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const handlePointerMove = (
+    event: React.PointerEvent<HTMLDivElement>
+  ) => {
+    if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+
+    const difference = resizeStartY.current - event.clientY;
+
+    const newHeight = resizeStartHeight.current + difference;
+
+    setCanvasHeight(Math.min(Math.max(newHeight, 400), 1200));
+  };
+
+  const handlePointerUp = (
+    event: React.PointerEvent<HTMLDivElement>
+  ) => {
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  };
+
+  return (
+    <div
+      style={{ height: `${canvasHeight}px` }}
+      className="relative h-full min-h-[600px] w-full rounded-xl border border-slate-700"
+    >
+      {/* Top resize handle */}
+      <div
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        className="absolute left-0 top-0 z-30 h-2 w-full cursor-ns-resize"
+        style={{ touchAction: "none" }}
+        title="Drag up or down to resize canvas"
+      />
+
+      <div className="h-full min-h-[400px] w-full">
+        <ReactFlow
+          nodes={nodes}
+          edges={edges}
+          onNodesChange={onNodesChange}
+          onEdgesChange={onEdgesChange}
+          onConnect={onConnect}
+          onNodeClick={onNodeClick}
+          onInit={onInit}
+          nodeTypes={nodeTypes}
+          fitView
+          colorMode="dark"
+        >
+          <Background gap={20} size={1} />
+          <Controls position="bottom-left" />
+          <MiniMap
+            className="!bg-slate-900 !border !border-slate-700"
+            nodeColor="#475569"
+            maskColor="rgba(2, 6, 23, 0.7)"
+          />
+        </ReactFlow>
+      </div>
     </div>
   );
 }

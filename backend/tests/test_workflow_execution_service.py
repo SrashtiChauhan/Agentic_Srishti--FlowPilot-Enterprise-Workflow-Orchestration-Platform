@@ -74,6 +74,7 @@ class TestPrepareWorkflowExecution(unittest.TestCase):
             "disconnected",
         ):
             execute_workflow(
+                workflow_id="workflow-test",
                 nodes=nodes,
                 edges=edges,
                 db=MagicMock(),
@@ -108,6 +109,7 @@ class TestPrepareWorkflowExecution(unittest.TestCase):
             "Ollama is unavailable",
         ):
             execute_workflow(
+                workflow_id="workflow-test",
                 nodes=nodes,
                 edges=edges,
                 db=MagicMock(),
@@ -139,6 +141,7 @@ class TestPrepareWorkflowExecution(unittest.TestCase):
             "exactly one trigger",
         ):
             execute_workflow(
+                workflow_id="workflow-test",
                 nodes=nodes,
                 edges=[],
                 db=MagicMock(),
@@ -188,6 +191,7 @@ class TestPrepareWorkflowExecution(unittest.TestCase):
         db = MagicMock()
 
         result = execute_workflow(
+            workflow_id="workflow-test",
             nodes=nodes,
             edges=edges,
             db=db,
@@ -247,6 +251,7 @@ class TestPrepareWorkflowExecution(unittest.TestCase):
             "no configured agentId",
         ):
             execute_workflow(
+                workflow_id="workflow-test",
                 nodes=nodes,
                 edges=edges,
                 db=MagicMock(),
@@ -275,6 +280,7 @@ class TestPrepareWorkflowExecution(unittest.TestCase):
             "unsupported type",
         ):
             execute_workflow(
+                workflow_id="workflow-test",
                 nodes=nodes,
                 edges=edges,
                 db=MagicMock(),
@@ -287,6 +293,7 @@ class TestPrepareWorkflowExecution(unittest.TestCase):
             "empty workflow",
         ):
             execute_workflow(
+                workflow_id="workflow-test",
                 nodes=[],
                 edges=[],
                 db=MagicMock(),
@@ -307,6 +314,7 @@ class TestPrepareWorkflowExecution(unittest.TestCase):
             "exactly one trigger",
         ):
             execute_workflow(
+                workflow_id="workflow-test",
                 nodes=nodes,
                 edges=[],
                 db=MagicMock(),

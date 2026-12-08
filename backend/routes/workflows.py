@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from backend.database.database import get_db
 from backend.database.models.workflow import WorkflowDB
+from backend.database.models.workflow_execution import WorkflowExecutionDB
 from backend.schemas.workflow import WorkflowCreate, WorkflowRunRequest
 from backend.services.workflow_execution_service import (
     WorkflowExecutionError,
@@ -127,6 +128,64 @@ async def delete_workflow(
     }
 
 
+@router.get("/{workflow_id}/executions")
+def get_workflow_executions(
+    workflow_id: str,
+    db: Session = Depends(get_db),
+):
+    workflow = db.get(WorkflowDB, workflow_id)
+
+    if workflow is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Workflow not found.",
+        )
+
+    result = db.execute(
+        select(WorkflowExecutionDB)
+        .where(WorkflowExecutionDB.workflow_id == workflow_id)
+        .order_by(WorkflowExecutionDB.started_at.desc())
+    )
+
+    executions = result.scalars().all()
+
+    return {
+        "workflow_id": workflow_id,
+        "total": len(executions),
+        "executions": executions,
+    }
+
+@router.get("/{workflow_id}/executions/{execution_id}")
+def get_workflow_execution(
+    workflow_id: str,
+    execution_id: str,
+    db: Session = Depends(get_db),
+):
+    workflow = db.get(WorkflowDB, workflow_id)
+
+    if workflow is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Workflow not found.",
+        )
+
+    result = db.execute(
+        select(WorkflowExecutionDB).where(
+            WorkflowExecutionDB.id == execution_id,
+            WorkflowExecutionDB.workflow_id == workflow_id,
+        )
+    )
+
+    execution = result.scalar_one_or_none()
+
+    if execution is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Workflow execution not found.",
+        )
+
+    return execution
+
 @router.post("/{workflow_id}/run")
 def run_workflow(
     workflow_id: str,
@@ -146,6 +205,7 @@ def run_workflow(
 
     try:
         return execute_workflow(
+            workflow_id=workflow.id,
             nodes=workflow.nodes,
             edges=workflow.edges,
             db=db,

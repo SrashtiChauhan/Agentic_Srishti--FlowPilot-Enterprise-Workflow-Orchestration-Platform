@@ -32,6 +32,7 @@ if config.config_file_name is not None:
 from backend.database.base import Base
 from backend.database.models.workflow import WorkflowDB
 from backend.database.models.agent import AgentDB
+from backend.database.models.workflow_execution import WorkflowExecutionDB
 
 target_metadata = Base.metadata
 
