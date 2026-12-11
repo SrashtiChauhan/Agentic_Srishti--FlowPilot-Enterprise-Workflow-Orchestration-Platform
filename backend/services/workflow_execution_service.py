@@ -175,12 +175,23 @@ def execute_workflow(
                     ) from exc
 
                 context["input"] = result["output"]
-                context["outputs"][node_id] = {
+
+                agent_node_state = {
                     "status": "completed",
                     "output": result["output"],
                     "agent_id": result["agent_id"],
                     "model_name": result["model_name"],
                 }
+
+                structured_output = result.get("structured_output")
+
+                if isinstance(structured_output, dict):
+                    risk_assessment = structured_output.get("risk_assessment")
+
+                    if isinstance(risk_assessment, dict):
+                        agent_node_state["risk_assessment"] = risk_assessment
+
+                context["outputs"][node_id] = agent_node_state
 
             else:
                 raise WorkflowExecutionError(

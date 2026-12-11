@@ -377,6 +377,18 @@ export default function NewWorkflowPage() {
     setExecutionResult(null);
     setSelectedExecution(null);
 
+    setNodes((currentNodes) =>
+      currentNodes.map((node) => {
+        const { riskAssessment: _previousRiskAssessment, ...nodeData } =
+          node.data;
+
+        return {
+          ...node,
+          data: nodeData,
+        };
+      }),
+    );
+
     try {
       const result = await runWorkflow(workflowId, initialInput.trim());
 
@@ -404,6 +416,25 @@ export default function NewWorkflowPage() {
       );
 
       setSelectedExecution(execution);
+
+      setNodes((currentNodes) =>
+        currentNodes.map((node) => {
+          const nodeState = execution.node_states[node.id];
+          const riskAssessment = nodeState?.risk_assessment;
+
+          const { riskAssessment: _previousRiskAssessment, ...nodeData } =
+            node.data;
+
+          return {
+            ...node,
+            data: {
+              ...nodeData,
+              ...(nodeState?.status ? { status: nodeState.status } : {}),
+              ...(riskAssessment ? { riskAssessment } : {}),
+            },
+          };
+        }),
+      );
     } catch (error) {
       setHistoryError(
         error instanceof Error
@@ -450,7 +481,7 @@ export default function NewWorkflowPage() {
   };
 
   return (
-   <main className="min-h-screen w-full overflow-x-hidden bg-slate-950 text-white">
+    <main className="min-h-screen w-full overflow-x-hidden bg-slate-950 text-white">
       {/* Header */}
       <header className="flex min-h-20 shrink-0 items-center justify-between border-b border-slate-800 bg-slate-950 px-6 py-3">
         <div>
@@ -720,7 +751,7 @@ export default function NewWorkflowPage() {
         </aside>
 
         {/* Full Canvas */}
-       <section className="relative min-h-[600px] min-w-0 flex-1">
+        <section className="relative min-h-[600px] min-w-0 flex-1">
           <WorkflowCanvas
             nodes={nodes}
             edges={edges}

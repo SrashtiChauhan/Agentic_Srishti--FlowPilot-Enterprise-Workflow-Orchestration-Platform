@@ -277,6 +277,11 @@ export interface WorkflowExecution {
       error?: string;
       agent_id?: string;
       model_name?: string;
+      risk_assessment?: {
+        level: "low" | "medium" | "high" | "critical" | "unknown";
+        score: number;
+        reason: string;
+      };
     }
   >;
   error: string | null;

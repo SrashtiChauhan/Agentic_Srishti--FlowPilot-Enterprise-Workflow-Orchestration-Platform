@@ -13,6 +13,11 @@ type WorkflowNodeData = {
   subtitle?: string;
   type: string;
   status: "idle" | "running" | "completed" | "failed" | "waiting_approval";
+  riskAssessment?: {
+    level: "low" | "medium" | "high" | "critical" | "unknown";
+    score: number;
+    reason: string;
+  };
 };
 
 type WorkflowNodeType = Node<WorkflowNodeData>;
@@ -58,6 +63,18 @@ const statusStyles: Record<
     className: "text-rose-400 animate-pulse",
   },
 };
+
+const riskStyles: Record<
+  NonNullable<WorkflowNodeData["riskAssessment"]>["level"],
+  string
+> = {
+  low: "bg-emerald-400/10 text-emerald-400 border-emerald-400/30",
+  medium: "bg-yellow-400/10 text-yellow-400 border-yellow-400/30",
+  high: "bg-orange-400/10 text-orange-400 border-orange-400/30",
+  critical: "bg-red-400/10 text-red-400 border-red-400/30",
+  unknown: "bg-slate-400/10 text-slate-400 border-slate-400/30",
+};
+
 export default function WorkflowNode({
   data,
   selected,
@@ -100,10 +117,22 @@ export default function WorkflowNode({
           {data.subtitle ?? "Workflow node"}
         </p>
 
-        <div className="mt-3 border-t border-slate-800 pt-3">
-          <span className={`font-mono text-[11px] ${status.className}`}>
+        <div className="mt-3 border-t border-slate-800 pt-3 space-y-2">
+          <span className={`block font-mono text-[11px] ${status.className}`}>
             Status: {status.label}
           </span>
+
+          {data.riskAssessment && (
+            <div
+              title={data.riskAssessment.reason}
+              className={`inline-flex items-center gap-2 rounded-md border px-2 py-1 text-[10px] font-semibold uppercase tracking-wide ${
+                riskStyles[data.riskAssessment.level]
+              }`}
+            >
+              <span>Risk: {data.riskAssessment.level}</span>
+              <span>{data.riskAssessment.score}/100</span>
+            </div>
+          )}
         </div>
 
         <Handle
